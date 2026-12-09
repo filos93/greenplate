@@ -394,7 +394,9 @@ See the `LICENSE` file for details.
 
 # 👨‍💻 Author
 
-**Filippo La Greca**
+Developed with ❤️ by 
+
+<img src="public/flg-signature.svg" alt="FLG — Neuroscience & Technology" width=200 />
 
 ---
 
