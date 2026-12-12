@@ -24,6 +24,9 @@ dist-ssr
 *.sln
 *.sw?
 
+# Test coverage reports
+coverage/
+
 # Ignore all env files
 .env*
 
