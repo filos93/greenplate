@@ -1,4 +1,3 @@
-/* global process */
 //Serverless Function for Vercel
 import axios from 'axios';
 import { Redis } from '@upstash/redis';
