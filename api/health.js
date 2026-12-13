@@ -13,17 +13,22 @@ export default async function handler(req, res) {
     });
   }
 
-  const requiredSecrets = [
-    'SPOONACULAR_API_KEY',
-    'UPSTASH_REDIS_REST_URL',
-    'UPSTASH_REDIS_REST_TOKEN',
-  ];
+  // Resolve secrets with fallback to Vercel Marketplace Upstash integration names (KV_REST_API_*)
+  const spoonacularKey = process.env.SPOONACULAR_API_KEY?.trim() || '';
+  const rawRedisUrl = (
+    process.env.UPSTASH_REDIS_REST_URL ||
+    process.env.KV_REST_API_URL ||
+    ''
+  ).trim();
+  const redisToken = (
+    process.env.UPSTASH_REDIS_REST_TOKEN ||
+    process.env.KV_REST_API_TOKEN ||
+    ''
+  ).trim();
 
-  const missingSecrets = requiredSecrets.filter(
-    (key) => !process.env[key] || !process.env[key].trim()
-  );
+  const missingCount = [spoonacularKey, rawRedisUrl, redisToken].filter((val) => !val).length;
 
-  if (missingSecrets.length > 0) {
+  if (missingCount > 0) {
     return res.status(500).json({
       status: 'error',
       timestamp: new Date().toISOString(),
@@ -31,13 +36,12 @@ export default async function handler(req, res) {
         secrets: 'missing',
         redis: 'skipped',
       },
-      missingCount: missingSecrets.length,
+      missingCount,
     });
   }
 
-  // Normalize trailing slashes and accidental whitespace in env vars
-  const redisUrl = process.env.UPSTASH_REDIS_REST_URL.trim().replace(/\/+$/, '');
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN.trim();
+  // Normalize trailing slashes in Redis URL
+  const redisUrl = rawRedisUrl.replace(/\/+$/, '');
 
   try {
     const start = Date.now();
