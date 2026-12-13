@@ -4,7 +4,9 @@ export default async function handler(req, res) {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('Expires', '0');
 
+  // Support both GET and HEAD (UptimeRobot's default HTTP check method)
   if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.setHeader('Allow', 'GET, HEAD');
     return res.status(405).json({
       status: 'error',
       message: 'Method not allowed',
@@ -17,7 +19,9 @@ export default async function handler(req, res) {
     'UPSTASH_REDIS_REST_TOKEN',
   ];
 
-  const missingSecrets = requiredSecrets.filter((key) => !process.env[key]);
+  const missingSecrets = requiredSecrets.filter(
+    (key) => !process.env[key] || !process.env[key].trim()
+  );
 
   if (missingSecrets.length > 0) {
     return res.status(500).json({
@@ -31,8 +35,9 @@ export default async function handler(req, res) {
     });
   }
 
-  const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
+  // Normalize trailing slashes and accidental whitespace in env vars
+  const redisUrl = process.env.UPSTASH_REDIS_REST_URL.trim().replace(/\/+$/, '');
+  const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN.trim();
 
   try {
     const start = Date.now();
@@ -48,6 +53,11 @@ export default async function handler(req, res) {
       throw new Error(`Upstash Redis responded with HTTP ${response.status}`);
     }
 
+    const payload = await response.json();
+    if (payload?.result !== 'PONG') {
+      throw new Error('Unexpected Redis PING response payload');
+    }
+
     const latencyMs = Date.now() - start;
 
     return res.status(200).json({
@@ -60,6 +70,15 @@ export default async function handler(req, res) {
       },
     });
   } catch (error) {
+    console.error('[api/health] Redis connectivity check failed:', error);
+
+    const reason =
+      error instanceof Error && error.name === 'TimeoutError'
+        ? 'Redis ping timed out after 3000ms'
+        : error instanceof Error
+          ? error.message
+          : 'Unknown Redis error';
+
     return res.status(503).json({
       status: 'degraded',
       timestamp: new Date().toISOString(),
@@ -67,7 +86,7 @@ export default async function handler(req, res) {
         secrets: 'configured',
         redis: 'unreachable',
       },
-      error: error instanceof Error ? error.message : 'Unknown Redis error',
+      error: reason,
     });
   }
 }

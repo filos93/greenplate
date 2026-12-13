@@ -28,7 +28,7 @@ jobs:
       - name: Setup Node.js Environment
         uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
         with:
-          node-version: '20.18.1'
+          node-version: '24.15.0'
           cache: 'npm'
 
       - name: Install Dependencies
@@ -38,8 +38,9 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
       - name: Security Dependency Audit (Dev Tooling Advisory)
-        run: npm audit --audit-level=high
-        continue-on-error: true
+        run: |
+          echo "### Dev Dependency Audit Summary" >> $GITHUB_STEP_SUMMARY
+          npm audit --audit-level=high >> $GITHUB_STEP_SUMMARY 2>&1 || true
 
       - name: Code Quality Gate (ESLint)
         run: npm run lint
@@ -100,7 +101,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@1d0ff469b7ec7b3cb9d8673fde0c81c44821de2a # v4.2.0
         with:
-          node-version: '20.18.1'
+          node-version: '24.15.0'
           cache: 'npm'
 
       - name: Install Dependencies (Pinned Vercel CLI)
