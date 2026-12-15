@@ -80,9 +80,13 @@ export const filterRecipes = (recipes = [], rawQuery = '') => {
   return recipes
     .map((recipe) => {
       const titleText = sanitizeInput(recipe.title || '');
-      const ingredientsText = Array.isArray(recipe.ingredients) 
-        ? sanitizeInput(recipe.ingredients.join(' '))
+      const legacyIng = Array.isArray(recipe.ingredients)
+        ? recipe.ingredients.join(' ')
         : '';
+      const usedIng = (recipe.usedIngredients || []).map((i) => i.name || '').join(' ');
+      const unusedIng = (recipe.unusedIngredients || []).map((i) => i.name || '').join(' ');
+      const extIng = (recipe.extendedIngredients || []).map((i) => i.original || i.name || '').join(' ');
+      const ingredientsText = sanitizeInput(`${legacyIng} ${usedIng} ${unusedIng} ${extIng}`);
       const fullText = `${titleText} ${ingredientsText}`;
 
       const matchCount = activeTokens.reduce(
@@ -120,15 +124,23 @@ export function VegSearch() {
     isQuotaExceeded,
     isOffline,
     executeSearch,
+    filterLocalCache,
     resetToDefaultCache,
     quotaStats
   } = useRecipeSearch('search', searchVegRecipes, filterCacheCallback);
 
-  // Derived local-first autocomplete suggestions (Static list + cached recipe titles)
+  const isLocalOnlyMode = isOffline || isQuotaExceeded;
+
+  // Derived autocomplete suggestions (online-only; hidden when offline or quota-exhausted)
   const suggestions = useMemo(() => {
     const cleaned = sanitizeInput(debouncedQuery);
 
-    if (!userIsTyping || cleaned.length < 2 || !isValidSearchQuery(debouncedQuery)) {
+    if (
+      isLocalOnlyMode ||
+      !userIsTyping ||
+      cleaned.length < 2 ||
+      !isValidSearchQuery(debouncedQuery)
+    ) {
       return [];
     }
 
@@ -158,7 +170,7 @@ export function VegSearch() {
     return pool
       .filter((item) => item.title.toLowerCase().includes(cleaned))
       .slice(0, 6);
-  }, [debouncedQuery, userIsTyping]);
+  }, [debouncedQuery, userIsTyping, isLocalOnlyMode]);
 
   // Click outside listener
   useEffect(() => {
@@ -175,16 +187,20 @@ export function VegSearch() {
     const rawVal = e.target.value;
     setQuery(rawVal);
     setUserIsTyping(true);
-    setShowSuggestions(true);
+    setShowSuggestions(!isLocalOnlyMode);
     setSelectedIndex(-1);
 
     if (validationError) {
       setValidationError('');
     }
+
+    if (isLocalOnlyMode) {
+      filterLocalCache(rawVal);
+    }
   };
 
   const handleKeyDown = (e) => {
-    if (!showSuggestions || suggestions.length === 0) return;
+    if (isLocalOnlyMode || !showSuggestions || suggestions.length === 0) return;
 
     if (e.key === 'ArrowDown') {
       e.preventDefault();
@@ -230,6 +246,12 @@ export function VegSearch() {
     setSelectedIndex(-1);
     setValidationError('');
 
+    // When offline or quota-exhausted, filter cached recipes synchronously without API debounce/spinner
+    if (isLocalOnlyMode) {
+      filterLocalCache(cleaned);
+      return;
+    }
+
     executeSearch(cleaned);
   };
 
@@ -241,7 +263,7 @@ export function VegSearch() {
 
     setShowSuggestions(false);
 
-    if (selectedIndex >= 0 && suggestions[selectedIndex]) {
+    if (!isLocalOnlyMode && selectedIndex >= 0 && suggestions[selectedIndex]) {
       handleSelectSuggestion(suggestions[selectedIndex].title);
     } else {
       startSearch(query);
@@ -289,11 +311,21 @@ export function VegSearch() {
         >
           <input 
             type="text" 
-            placeholder="Search dishes or ingredients!" 
+            placeholder={
+              isLocalOnlyMode
+                ? 'Filter cached recipes by dish or ingredient...'
+                : 'Search dishes or ingredients!'
+            }
             value={query}
             onChange={handleInputChange}
             onKeyDown={handleKeyDown}
-            onFocus={() => userIsTyping && sanitizeInput(query).length >= 2 && suggestions.length > 0 && setShowSuggestions(true)}
+            onFocus={() =>
+              !isLocalOnlyMode &&
+              userIsTyping &&
+              sanitizeInput(query).length >= 2 &&
+              suggestions.length > 0 &&
+              setShowSuggestions(true)
+            }
             className="search-input"
           />
           <button 
@@ -301,11 +333,11 @@ export function VegSearch() {
             className={`search-btn ${loading ? 'stop-btn' : ''}`} 
             disabled={!loading && isSearchDisabled}
           >
-            {loading ? '⏳ Stop Search' : '🔍 Search'}
+            {loading ? '⏳ Stop Search' : isLocalOnlyMode ? '🔍 Filter' : '🔍 Search'}
           </button>
         </form>
 
-        {showSuggestions && suggestions.length > 0 && (
+        {!isLocalOnlyMode && showSuggestions && suggestions.length > 0 && (
           <ul className="suggestions-dropdown">
             {suggestions.map((item, index) => (
               <li
@@ -334,7 +366,7 @@ export function VegSearch() {
         quotaStats={quotaStats} 
       />
 
-      {!loading && searched && !isQuotaExceeded && !validationError && recipes.length === 0 && (
+      {!loading && searched && !validationError && recipes.length === 0 && (
         <p className="status info">
           No recipes found. Try searching for another ingredient!
         </p>

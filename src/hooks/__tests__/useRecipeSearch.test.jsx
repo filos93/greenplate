@@ -132,6 +132,26 @@ describe('useRecipeSearch Hook', () => {
     expect(result.current.recipes).toEqual([mockRecipes[0]]);
   });
 
+  it('dovrebbe restituire un array vuoto in caso di errore di rete se nessuna ricetta in cache corrisponde', async () => {
+    mockFetchApiFn.mockRejectedValueOnce(new Error('Network Error'));
+    mockFilterCacheFn.mockReturnValueOnce([]);
+
+    const { result } = renderHook(() =>
+      useRecipeSearch('search', mockFetchApiFn, mockFilterCacheFn)
+    );
+
+    act(() => {
+      result.current.executeSearch('ingredienteinesistente');
+    });
+
+    await act(async () => {
+      vi.advanceTimersByTime(1200);
+    });
+
+    expect(result.current.isOffline).toBe(true);
+    expect(result.current.recipes).toEqual([]);
+  });
+
   it('dovrebbe ripristinare i ricette ai valori di cache predefiniti quando si chiama resetToDefaultCache', () => {
     const { result } = renderHook(() =>
       useRecipeSearch('search', mockFetchApiFn, mockFilterCacheFn)
@@ -144,5 +164,66 @@ describe('useRecipeSearch Hook', () => {
     expect(cacheUtils.getCachedRecipes).toHaveBeenCalled();
     expect(result.current.recipes).toEqual(mockRecipes);
     expect(result.current.searched).toBe(true);
+  });
+
+  it('dovrebbe filtrare la cache locale tramite stringa (VegSearch) quando offline o senza quota', () => {
+    navigator.onLine = false;
+    mockFilterCacheFn.mockReturnValueOnce([mockRecipes[0]]);
+
+    const { result } = renderHook(() =>
+      useRecipeSearch('search', mockFetchApiFn, mockFilterCacheFn)
+    );
+
+    act(() => {
+      result.current.filterLocalCache('pomodoro');
+    });
+
+    expect(mockFilterCacheFn).toHaveBeenCalledWith(mockRecipes, 'pomodoro');
+    expect(result.current.recipes).toEqual([mockRecipes[0]]);
+    expect(result.current.searched).toBe(true);
+
+    // Query inferiore a 2 caratteri ripristina la lista cache predefinita
+    act(() => {
+      result.current.filterLocalCache('p');
+    });
+
+    expect(result.current.recipes).toEqual(mockRecipes);
+  });
+
+  it('dovrebbe filtrare la cache locale tramite array di ingredienti (MyFridge) quando offline o senza quota', () => {
+    quotaUtils.canMakeApiCall.mockReturnValue(false);
+    mockFilterCacheFn.mockReturnValueOnce([]);
+
+    const { result } = renderHook(() =>
+      useRecipeSearch('myfridge', mockFetchApiFn, mockFilterCacheFn)
+    );
+
+    act(() => {
+      result.current.filterLocalCache(['pomodoro', 'basilico']);
+    });
+
+    expect(mockFilterCacheFn).toHaveBeenCalledWith(mockRecipes, ['pomodoro', 'basilico']);
+    expect(result.current.recipes).toEqual([]);
+    expect(result.current.searched).toBe(true);
+
+    // Array vuoto ripristina la lista cache predefinita
+    act(() => {
+      result.current.filterLocalCache([]);
+    });
+
+    expect(result.current.recipes).toEqual(mockRecipes);
+  });
+
+  it('non dovrebbe filtrare la cache con filterLocalCache quando online e con quota disponibile', () => {
+    const { result } = renderHook(() =>
+      useRecipeSearch('search', mockFetchApiFn, mockFilterCacheFn)
+    );
+
+    act(() => {
+      result.current.filterLocalCache('pomodoro');
+    });
+
+    expect(mockFilterCacheFn).not.toHaveBeenCalled();
+    expect(result.current.recipes).toEqual([]);
   });
 });

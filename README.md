@@ -1,4 +1,4 @@
-<img src="public/logo.svg" alt="GreenPlate" width="200"/>
+<img src="public/logo.svg" alt="GreenPlate" width="200" />
 
 # GreenPlate
 
@@ -10,17 +10,16 @@
 
 GreenPlate is a serverless web application that enables users to discover vegetarian recipes, find recipes based on available ingredients, save favorites, and generate PDF cookbooks.
 
-The project demonstrates a complete software delivery lifecycle, from local development and testing through automated deployment, monitoring, and incident response.
+The project demonstrates a complete software delivery lifecycle, from local development and automated testing through hardened CI/CD deployment, observability, and incident response.
 
 ### Key Engineering Objectives
 
 - Secure API consumption through a serverless proxy
-- Redis-backed rate limiting and quota protection
-- Containerized local execution with Docker
-- Automated CI/CD using GitHub Actions and Vercel
-- Production monitoring and alerting
-- Multi-environment deployment strategy
-- Cloud-native architecture and operational resilience
+- Two-layer rate limiting and quota protection (`localStorage` + Upstash Redis)
+- Offline-first recipe browsing via shared local caching
+- Hardened, non-root containerized execution with Docker and Nginx
+- Automated CI/CD security and quality gates using GitHub Actions and Vercel
+- Production error tracking and synthetic health monitoring
 
 ---
 
@@ -29,32 +28,31 @@ The project demonstrates a complete software delivery lifecycle, from local deve
 ### 🔎 Recipe Discovery
 
 - Vegetarian recipe search powered by Spoonacular
-- Detailed ingredients and cooking instructions
-- Input validation and sanitization
+- Detailed ingredients, nutrition, and step-by-step cooking instructions
+- Input validation and HTML sanitization with DOMPurify
 
 ### 🥦 MyFridge Ingredient Matching
 
-- Search recipes using available ingredients
+- Search recipes using 2 to 5 available ingredients
 - Dynamic relevance-based ranking
-- Missing ingredient comparison
+- Used vs. missing ingredient comparison
 
 ### ❤️ Favorites & Offline Support
 
-- Persistent favorites using Local Storage
-- Cached recipe availability during outages or quota exhaustion
-- Offline browsing support
+- Persistent favorites stored in `localStorage`
+- Shared `localStorage` recipe cache (`greenplate_cached_recipes`) shared across VegSearch and MyFridge
+- Live client-side keyword and ingredient filtering (with plural stemming) during network outages or daily quota exhaustion
 
 ### 📄 PDF Cookbook Generation
 
 - Export individual recipes to PDF
-- Generate cookbooks containing up to 30 favorite recipes
+- Generate multi-recipe cookbooks containing up to 30 favorite recipes
 
 ### 🛡 API Protection & Rate Limiting
 
-- Server-side Spoonacular API protection
-- Feature-specific request quotas
-- Upstash Redis rate limiting
-- Fail-closed architecture for enhanced security
+- Server-side Spoonacular API key isolation
+- Two-layer quota enforcement: client pre-checks paired with server-side Upstash Redis limits (**50 global requests/day**, **6 VegSearch queries/IP/day**, **4 MyFridge queries/IP/day**)
+- Fail-closed architecture that blocks unthrottled requests if Redis is misconfigured (`500`) or unreachable (`503`)
 
 ---
 
@@ -65,17 +63,18 @@ The project demonstrates a complete software delivery lifecycle, from local deve
 ```text
 [ Browser ]
       │
+      ├── localStorage (Favorites, Client Quota, Offline Recipe Cache)
+      │
       ▼
-[ React Frontend ]
+[ React 19 Frontend ]
       │
       ▼
 [ Vercel Serverless Functions ]
       │
-      ├── Upstash Redis
-      │      Rate Limiting
+      ├── /api/spoonacular ──┬── Upstash Redis (Per-IP & Global Rate Limiting)
+      │                      └── Spoonacular API (Recipe Data)
       │
-      └── Spoonacular API
-             Recipe Data
+      └── /api/health ────────── Deep Readiness Probe (Env + Redis Ping)
 ```
 
 ---
@@ -86,15 +85,16 @@ The project demonstrates a complete software delivery lifecycle, from local deve
 Developer
     │
     ▼
-GitHub Repository
+GitHub Repository (Dependabot + CodeQL SAST)
     │
     ▼
-GitHub Actions
+GitHub Actions (SHA-Pinned Workflows)
     │
     ├── ESLint
-    ├── Vitest
-    ├── Production Build
-    └── Docker Build Validation
+    ├── Vitest Coverage Gate + Artifact Upload
+    ├── Dependency Audit (npm audit --omit=dev --audit-level=high)
+    ├── Production Vite Build
+    └── Docker Build & /healthz Validation
     │
     ▼
 Vercel Deployment
@@ -102,8 +102,8 @@ Vercel Deployment
     ▼
 Production Environment
     │
-    ├── Sentry Monitoring
-    └── UptimeRobot Availability Checks
+    ├── Sentry Error & Release Monitoring
+    └── UptimeRobot Dual Monitors (Frontend + /api/health)
 ```
 
 ---
@@ -111,16 +111,16 @@ Production Environment
 # 🌍 Environment Strategy
 
 | Environment | Purpose | Access |
-|------------|------------|------------|
-| Development | Local development and debugging | localhost |
+| :--- | :--- | :--- |
+| Development | Local development and debugging | `localhost` |
 | Staging | Pull request validation and QA | Vercel Preview Deployments |
 | Production | Public-facing deployment | https://flg-greenplate.vercel.app |
 
 ### Configuration Matrix
 
 | Configuration | Development | Staging | Production |
-|------------|------------|------------|------------|
-| Runtime | Local Vercel | Vercel Preview | Vercel Production |
+| :--- | :--- | :--- | :--- |
+| Runtime | Local Vercel (`vercel dev`) | Vercel Preview | Vercel Production |
 | Monitoring | Optional | Enabled | Enabled |
 | Redis | Development DB | Staging DB | Production DB |
 | Error Tracking | Sentry Development | Sentry Staging | Sentry Production |
@@ -130,47 +130,43 @@ Production Environment
 # ⚙️ Technology Stack
 
 | Layer | Technology |
-|---------|---------|
-| Frontend | React 18, Tailwind CSS |
-| HTTP Client | Axios |
-| Build Tool | Vite |
-| Testing | Vitest |
-| Backend | Vercel Serverless Functions |
+| :--- | :--- |
+| Frontend | React 19, React Router 7, Tailwind CSS |
+| HTTP Client & Sanitization | Axios, DOMPurify |
+| Build Tool | Vite 8 |
+| Testing | Vitest, React Testing Library, V8 Coverage |
+| Backend | Vercel Serverless Functions (Node.js) |
 | Rate Limiting | Upstash Redis |
 | Monitoring & Observability | Sentry, Vercel Logs |
 | Availability Monitoring | UptimeRobot |
-| CI/CD | GitHub Actions |
-| Containerization | Docker, Nginx |
+| CI/CD & Security | GitHub Actions, CodeQL, Dependabot |
+| Containerization | Docker (Multi-Stage Alpine), Non-Root Nginx |
 | Deployment | Vercel |
-| PDF Generation | jsPDF |
+| PDF Generation | jsPDF, html2pdf.js |
 
 ---
 
 # 🏛 Architecture Decisions
 
 | Decision | Justification |
-|-----------|-----------|
-| Vercel Functions | Eliminate backend infrastructure management while protecting API credentials |
-| Upstash Redis | Serverless-compatible rate limiting with REST API support |
-| GitHub Actions | Native CI/CD integration with automated quality gates |
-| Docker & Nginx | Reproducible builds and production-like local validation |
-| Sentry | Centralized application error monitoring |
-| UptimeRobot | Independent uptime monitoring |
-| Multi-Environment Deployment | Safe separation of development, testing, and production workloads |
+| :--- | :--- |
+| Vercel Functions | Eliminate backend infrastructure management while isolating API credentials |
+| Upstash Redis | Serverless-compatible HTTP/REST rate limiting with automatic 48h TTL expiration |
+| Shared `localStorage` Cache | Seamless offline fallback and live filtering across VegSearch and MyFridge without extra API calls |
+| GitHub Actions Quality Gates | Enforce linting, coverage, dependency audits, and Docker build checks before deployment |
+| Non-Root Docker & Nginx | Reproducible builds running unprivileged on port `8080` with security headers and `/healthz` checks |
+| Sentry & UptimeRobot | Combine client/server exception tracing with external frontend and deep `/api/health` checks |
 
 ---
 
 # 🔒 Security Controls
 
-The application implements multiple security controls:
-
-- Spoonacular API credentials never exposed to the browser
-- All external API requests routed through a serverless proxy
-- Redis-backed server-side rate limiting
-- Environment-based configuration management
-- GitHub Repository Secrets for credential storage
-- Fail-closed design when Redis becomes unavailable
-- Production monitoring and alerting for rapid issue detection
+- Spoonacular API credentials never exposed to the browser; all external requests route through `/api/spoonacular`
+- Fail-closed Redis rate limiting (`500` on missing secrets, `503` on Redis outage, `429` on quota exceeded)
+- Client input validation and DOMPurify HTML sanitization for rendered recipe summaries
+- Blocking CI dependency vulnerability gate (`npm audit --omit=dev --audit-level=high`), CodeQL static analysis, and automated Dependabot updates
+- Third-party GitHub Actions pinned to immutable commit SHAs
+- Hardened multi-stage Docker image running as unprivileged `nginx` user on port `8080` with CSP, `X-Frame-Options`, and `X-Content-Type-Options` headers
 
 ---
 
@@ -209,9 +205,10 @@ When Sentry triggers an email or dashboard notification, evaluate the following 
 
 ## UptimeRobot Availability Monitoring
 
-### Monitored Endpoint
+### Monitored Endpoints
 
-https://flg-greenplate.vercel.app
+- **Frontend Availability:** `https://flg-greenplate.vercel.app` (HTTP status check)
+- **Backend Readiness Probe:** `https://flg-greenplate.vercel.app/api/health` (Keyword monitor verifying `"status":"ok"` alongside live Upstash Redis `PING` latency)
 
 ### Monitoring Frequency
 
@@ -221,22 +218,22 @@ Every 5 minutes
 
 ### Interpreting UptimeRobot Alerts
 
-UptimeRobot sends a DOWN alert if consecutive HTTP checks fail or time out, followed by an UP alert once service recovers:
+UptimeRobot sends a DOWN alert if consecutive HTTP checks fail, time out, or lack the `"status":"ok"` keyword, followed by an UP alert once service recovers:
 
-- **HTTP 200 OK (UP):** Production frontend is reachable and responding within normal latency thresholds.
+- **HTTP 200 OK (`"status":"ok"`):** Production frontend, serverless runtime, environment variables, and Upstash Redis are all healthy.
 - **HTTP 429 Too Many Requests:** Spoonacular API quota exhausted or Upstash Redis rate limiting triggered.
-- **HTTP 500 / 502 / 504 (DOWN):** Vercel serverless function failure, missing production environment secrets (SPOONACULAR_API_KEY, UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN), or upstream API timeout.
+- **HTTP 500 Internal Server Error (DOWN):** Missing required production environment secrets (`SPOONACULAR_API_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) or unhandled serverless exception.
+- **HTTP 503 Service Unavailable (DOWN):** Upstash Redis unreachable or failed readiness ping.
 - **Connection Timeout / DNS Failure (DOWN):** Vercel edge network disruption or domain routing issue.
 
 ### Resolution Workflow
 
-1. Check Vercel platform status
+1. Check Vercel and Upstash platform status
 2. Review recent GitHub Actions workflows
-3. Analyze Vercel runtime logs
-4. Verify Upstash Redis availability
-5. Verify Spoonacular API status and quota
-6. Roll back deployment if required
-7. Confirm recovery after HTTP 200 restoration
+3. Analyze Vercel runtime logs for `/api/health` and `/api/spoonacular`
+4. Verify production environment variables in Vercel Project Settings
+5. Roll back deployment if a recent release introduced a regression
+6. Confirm recovery after HTTP `200` and `"status":"ok"` restoration
 
 ---
 
@@ -244,46 +241,31 @@ UptimeRobot sends a DOWN alert if consecutive HTTP checks fail or time out, foll
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 20+
 - npm
-- Docker Desktop
-- Vercel CLI
-
-Install the Vercel CLI:
-
-```bash
-npm install -g vercel
-```
+- Docker Desktop *(optional, for containerized builds)*
 
 ---
 
 ## Installation
 
 ```bash
-git clone https://github.com/filos93/greenplate.git
-
+git clone [https://github.com/filos93/greenplate.git](https://github.com/filos93/greenplate.git)
 cd greenplate
-
 npm install
 ```
+
+*(The Vercel CLI is included in `devDependencies`, so no global installation is required.)*
 
 ---
 
 ## Environment Variables
 
-Create:
-
-```bash
-.env.local
-```
-
-Example configuration:
+Create a `.env.local` file in the project root:
 
 ```env
 SPOONACULAR_API_KEY=your_spoonacular_api_key
-
-UPSTASH_REDIS_REST_URL=https://your-db.upstash.io
-
+UPSTASH_REDIS_REST_URL=[https://your-db.upstash.io](https://your-db.upstash.io)
 UPSTASH_REDIS_REST_TOKEN=your_upstash_token
 ```
 
@@ -291,58 +273,58 @@ UPSTASH_REDIS_REST_TOKEN=your_upstash_token
 
 # ▶️ Running Locally
 
-## Full-Stack Development
+## Full-Stack Development (Frontend + Serverless API)
+
+Runs Vite together with `/api/spoonacular` and `/api/health` *(if prompted on first run, link your Vercel project)*:
 
 ```bash
 npm run vercel:dev
 ```
 
-Application URL: http://localhost:3000 
+Application URL: `http://localhost:3000`
 
 ---
 
 ## Docker Deployment
 
-Runs the production Nginx static bundle on port `8080` and transparently reverse-proxies `/api/*` requests to the hosted Vercel serverless backend (no `.env.local` required):
+Runs the hardened non-root Nginx static bundle on port `8080` and transparently reverse-proxies `/api/*` requests to the hosted Vercel serverless backend (no `.env.local` required):
 
 ```bash
 # Build and start in detached mode
 docker compose up --build -d
 
-# Check container status
+# Check container status and /healthz healthcheck
 docker compose ps
 
 # Stop and remove containers
 docker compose down
 ```
 
-Access: http://localhost:8080
+Application URL: `http://localhost:8080`
 
 ---
 
-## Frontend-Only Development
+## Frontend / Offline-Only Development
+
+Runs the Vite SPA alone without serverless API routes *(automatically exercises the `localStorage` offline fallback)*:
 
 ```bash
 npm run dev
 ```
 
-Access: http://localhost:5173
+Application URL: `http://localhost:5173`
 
 ---
 
 # 📜 Available Scripts
 
 ```bash
-npm run dev
-npm run vercel:dev
-
-npm run build
-npm run preview
-
-npm run lint
-
-npm run test
-npm run test:watch
+npm run dev            # Start Vite frontend dev server (port 5173)
+npm run vercel:dev     # Start full-stack Vite + Vercel serverless runtime (port 3000)
+npm run build          # Create production bundle in dist/
+npm run lint           # Run ESLint across the codebase
+npm run test           # Run Vitest unit tests once
+npm run test:coverage  # Run Vitest with V8 code coverage report
 ```
 
 ---
@@ -352,11 +334,14 @@ npm run test:watch
 ```text
 greenplate/
 ├── .github/
+│   ├── dependabot.yml
 │   └── workflows/
 ├── api/
+│   ├── health.js
 │   └── spoonacular.js
 ├── public/
 ├── src/
+│   ├── api/
 │   ├── components/
 │   ├── context/
 │   ├── hooks/
@@ -378,6 +363,10 @@ greenplate/
 
 https://flg-greenplate.vercel.app
 
+### Health Endpoint
+
+https://flg-greenplate.vercel.app/api/health
+
 ### CI/CD Pipeline
 
 https://github.com/filos93/greenplate/actions
@@ -394,9 +383,9 @@ See the `LICENSE` file for details.
 
 # 👨‍💻 Author
 
-Developed with ❤️ by 
+Developed with ❤️ by
 
-<img src="public/flg-signature.svg" alt="FLG — Neuroscience & Technology" width=200 />
+<img src="public/flg-signature.svg" alt="FLG — Neuroscience & Technology" width="200" />
 
 ---
 

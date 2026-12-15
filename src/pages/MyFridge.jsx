@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { searchByFridge } from '../api/spoonacular';
-import { getMatchingCachedRecipes, getCachedRecipes } from '../utils/cache';
+import { getMatchingCachedRecipes } from '../utils/cache';
 import { useRecipeSearch } from '../hooks/useRecipeSearch';
 import { RecipeCard } from '../components/RecipeCard';
 import { QuotaBadge } from '../components/QuotaBadge';
@@ -25,21 +25,35 @@ export function MyFridge() {
   const MAX_ITEMS = 5;
 
   const filterCacheCallback = useCallback((cachedItems, selectedChips) => {
-    const matches = getMatchingCachedRecipes(selectedChips);
-    return matches.length > 0 ? matches : cachedItems.slice(0, 20);
+    if (!selectedChips || selectedChips.length < MIN_ITEMS) {
+      return cachedItems.slice(0, 20);
+    }
+    return getMatchingCachedRecipes(selectedChips);
   }, []);
 
   const {
     recipes,
-    setRecipes,
     loading,
     searched,
     isQuotaExceeded,
     isOffline,
     executeSearch,
+    filterLocalCache,
     resetToDefaultCache,
     quotaStats
   } = useRecipeSearch('myfridge', searchByFridge, filterCacheCallback);
+
+  const isLocalOnlyMode = isOffline || isQuotaExceeded;
+
+  const syncLocalChipFilter = (updatedChips) => {
+    if (!isLocalOnlyMode) return;
+
+    if (updatedChips.length >= MIN_ITEMS) {
+      filterLocalCache(updatedChips);
+    } else {
+      resetToDefaultCache();
+    }
+  };
 
   const addIngredient = (rawItem) => {
     if (loading || ingredients.length >= MAX_ITEMS) return;
@@ -56,11 +70,7 @@ export function MyFridge() {
       const updatedChips = [...ingredients, cleaned];
       setIngredients(updatedChips);
       setTypedText('');
-
-      if (isQuotaExceeded || isOffline) {
-        const matches = getMatchingCachedRecipes(updatedChips);
-        setRecipes(matches.length > 0 ? matches : getCachedRecipes().slice(0, 20));
-      }
+      syncLocalChipFilter(updatedChips);
     } else {
       setInputError(`"${cleaned}" is already added.`);
     }
@@ -77,15 +87,7 @@ export function MyFridge() {
     if (loading) return;
     const updatedChips = ingredients.filter((_, idx) => idx !== indexToRemove);
     setIngredients(updatedChips);
-
-    if (isQuotaExceeded || isOffline) {
-      if (updatedChips.length > 0) {
-        const matches = getMatchingCachedRecipes(updatedChips);
-        setRecipes(matches.length > 0 ? matches : getCachedRecipes().slice(0, 20));
-      } else {
-        setRecipes(getCachedRecipes().slice(0, 20));
-      }
-    }
+    syncLocalChipFilter(updatedChips);
   };
 
   const handleSearch = (e) => {
@@ -119,6 +121,12 @@ export function MyFridge() {
     setInputError('');
     setUnrecognizedItems([]);
 
+    // When offline or quota-exhausted, filter cached recipes synchronously without API debounce/spinner
+    if (isLocalOnlyMode) {
+      filterLocalCache(currentIngredients);
+      return;
+    }
+
     executeSearch(currentIngredients, (liveResults) => {
       const recognizedNames = new Set();
       liveResults.forEach((recipe) => {
@@ -147,7 +155,7 @@ export function MyFridge() {
 
       <div className="search-container">
         <form onSubmit={handleSearch} className="chip-search-form">
-          {ingredients.length >= 2 && (
+          {ingredients.length >= MIN_ITEMS && (
             <div className="chips-header-row" style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '0.35rem' }}>
               <button 
                 type="button" 
@@ -228,7 +236,7 @@ export function MyFridge() {
               className={`search-btn ${loading ? 'stop-btn' : ''}`} 
               disabled={!loading && isSearchDisabled}
             >
-              {loading ? '⏳ Stop Search' : '🔍 Find Recipes'}
+              {loading ? '⏳ Stop Search' : isLocalOnlyMode ? '🔍 Filter Recipes' : '🔍 Find Recipes'}
             </button>
             
             <span className={`search-hint ${ingredients.length === MAX_ITEMS ? 'max-reached' : ''}`}>
@@ -248,7 +256,7 @@ export function MyFridge() {
         quotaStats={quotaStats} 
       />
 
-      {!isQuotaExceeded && unrecognizedItems.length > 0 && (
+      {!isLocalOnlyMode && unrecognizedItems.length > 0 && (
         <div className="unrecognized-banner">
           <span className="banner-icon">ℹ️</span>
           <div>
@@ -261,7 +269,7 @@ export function MyFridge() {
         </div>
       )}
 
-      {!loading && searched && !isQuotaExceeded && !inputError && recipes.length === 0 && (
+      {!loading && searched && !inputError && recipes.length === 0 && (
         <p className="status info">
           No recipes found for your selected ingredients. Try removing or changing an ingredient!
         </p>

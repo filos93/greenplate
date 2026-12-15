@@ -1,9 +1,22 @@
+import { useState } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { RecipeCard } from '../components/RecipeCard';
 import { downloadFavoritesBatchPDF } from '../utils/pdfExporter';
 
 export function Favorites() {
   const { favorites = [] } = useAppContext();
+  const [isExporting, setIsExporting] = useState(false);
+
+  const handleExportAll = async () => {
+    if (isExporting || favorites.length === 0) return;
+
+    setIsExporting(true);
+    try {
+      await downloadFavoritesBatchPDF(favorites);
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   return (
     <div className="page">
@@ -12,10 +25,11 @@ export function Favorites() {
         {favorites.length > 0 && (
           <button 
             type="button"
-            onClick={() => downloadFavoritesBatchPDF(favorites)} 
+            onClick={handleExportAll}
+            disabled={isExporting}
             className="action-btn"
           >
-            📚 Export All
+            {isExporting ? '⏳ Exporting...' : '📚 Export All'}
           </button>
         )}
       </div>

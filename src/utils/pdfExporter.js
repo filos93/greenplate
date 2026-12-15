@@ -2,11 +2,26 @@ import { jsPDF } from 'jspdf';
 import { getRecipeInformation } from '../api/spoonacular';
 import { getCachedRecipes } from './cache';
 
+const isQuotaOrNetworkFailure = (error) => {
+  const status = error?.response?.status ?? error?.status;
+  if (status === 402 || status === 429 || status === 503) {
+    return true;
+  }
+
+  const msg = String(error?.message || '').toLowerCase();
+  return (
+    msg.includes('402') ||
+    msg.includes('429') ||
+    msg.includes('quota') ||
+    msg.includes('network error')
+  );
+};
+
 /**
  * Safely fetches recipe information from local cache first,
  * falling back to Spoonacular API if details are missing.
  */
-async function fetchRecipeDetailsForPDF(recipe) {
+async function fetchRecipeDetailsForPDF(recipe, batchState = { apiUnavailable: false }) {
   if (!recipe) return null;
 
   const hasInstructions =
@@ -32,7 +47,13 @@ async function fetchRecipeDetailsForPDF(recipe) {
     }
   }
 
-  // 3. Fall back to live API if missing from cache and network allows
+  // 3. Skip live API if browser is offline or an earlier batch call hit 402/429
+  const isBrowserOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  if (isBrowserOffline || batchState.apiUnavailable) {
+    return recipe;
+  }
+
+  // 4. Fall back to live API if missing from cache and network allows
   if (recipe.id) {
     try {
       const detailedData = await getRecipeInformation(recipe.id);
@@ -40,11 +61,14 @@ async function fetchRecipeDetailsForPDF(recipe) {
         return { ...recipe, ...detailedData };
       }
     } catch (error) {
+      if (isQuotaOrNetworkFailure(error)) {
+        batchState.apiUnavailable = true;
+      }
       console.warn(`Could not fetch live details for recipe ID ${recipe.id}. Using local data fallback.`, error);
     }
   }
 
-  // 4. Return existing recipe object gracefully if API fails or quota is exhausted
+  // 5. Return existing recipe object gracefully if API fails or quota is exhausted
   return recipe;
 }
 
@@ -329,10 +353,12 @@ export const downloadFavoritesBatchPDF = async (favoritesList = []) => {
 
   const MAX_BATCH_LIMIT = 30;
   const safeFavoritesList = favoritesList.slice(0, MAX_BATCH_LIMIT);
+  const batchState = { apiUnavailable: false };
 
-  const enrichedFavorites = await Promise.all(
-    safeFavoritesList.map((recipe) => fetchRecipeDetailsForPDF(recipe))
-  );
+  const enrichedFavorites = [];
+  for (const recipe of safeFavoritesList) {
+    enrichedFavorites.push(await fetchRecipeDetailsForPDF(recipe, batchState));
+  }
 
   const doc = new jsPDF({
     orientation: 'portrait',

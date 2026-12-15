@@ -123,9 +123,8 @@ export function useRecipeSearch(featureKey, fetchApiFn, filterCacheFn) {
           }
 
           const allCached = getCachedRecipes();
-          const matches = filterCacheFn ? filterCacheFn(allCached, searchPayload) : [];
-          const safeMatches = Array.isArray(matches) ? matches : [];
-          setRecipes(safeMatches.length > 0 ? safeMatches : allCached.slice(0, 20));
+          const matches = filterCacheFn ? filterCacheFn(allCached, searchPayload) : allCached.slice(0, 20);
+          setRecipes(Array.isArray(matches) ? matches : []);
         }
       } finally {
         if (!abortControllerRef.current?.signal.aborted) {
@@ -142,12 +141,17 @@ export function useRecipeSearch(featureKey, fetchApiFn, filterCacheFn) {
 
     if (!hasQuota || offlineState) {
       const allCached = getCachedRecipes();
-      if (searchTerm && searchTerm.trim().length >= 2) {
+      const hasFilter = Array.isArray(searchTerm)
+        ? searchTerm.length > 0
+        : Boolean(searchTerm && searchTerm.trim().length >= 2);
+
+      if (hasFilter) {
         const fallback = filterCacheFn ? filterCacheFn(allCached, searchTerm) : allCached;
         setRecipes(Array.isArray(fallback) ? fallback : []);
       } else {
         setRecipes(allCached.slice(0, 20));
       }
+      setSearched(true);
     }
   }, [featureKey, filterCacheFn]);
 
