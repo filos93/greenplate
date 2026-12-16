@@ -1,6 +1,10 @@
 import { jsPDF } from 'jspdf';
+import DOMPurify from 'dompurify';
 import { getRecipeInformation } from '../api/spoonacular';
 import { getCachedRecipes } from './cache';
+
+const stripHtml = (rawText = '') =>
+  DOMPurify.sanitize(String(rawText), { ALLOWED_TAGS: [] }).trim();
 
 const isQuotaOrNetworkFailure = (error) => {
   const status = error?.response?.status ?? error?.status;
@@ -147,7 +151,7 @@ export function getRecipeSteps(recipe) {
   }
 
   if (typeof recipe?.instructions === 'string' && recipe.instructions.trim()) {
-    const cleanText = recipe.instructions.replace(/<[^>]*>?/gm, '');
+    const cleanText = stripHtml(recipe.instructions);
     const sentences = cleanText
       .split('.')
       .map((s) => s.trim())
@@ -230,7 +234,7 @@ export const downloadRecipePDF = async (recipe) => {
     doc.setFontSize(10);
     doc.setTextColor(71, 85, 105);
 
-    const cleanSummary = fullRecipe.summary.replace(/<[^>]+>/g, '');
+    const cleanSummary = stripHtml(fullRecipe.summary);
     const summaryLines = doc.splitTextToSize(cleanSummary, contentWidth);
     doc.text(summaryLines, margin, yPos);
     yPos += summaryLines.length * 4.8 + 6;
@@ -423,7 +427,7 @@ export const downloadFavoritesBatchPDF = async (favoritesList = []) => {
       doc.setFontSize(10);
       doc.setTextColor(71, 85, 105);
 
-      const cleanSummary = recipe.summary.replace(/<[^>]+>/g, '');
+      const cleanSummary = stripHtml(recipe.summary);
       const summaryLines = doc.splitTextToSize(cleanSummary, contentWidth);
       doc.text(summaryLines, margin, yPos);
       yPos += summaryLines.length * 4.8 + 6;
