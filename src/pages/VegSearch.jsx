@@ -310,6 +310,9 @@ export function VegSearch() {
           className={`search-form ${validationError ? 'input-error' : ''}`}
         >
           <input 
+            id="veg-search-input"
+            name="vegSearch"
+            aria-label="Search vegetarian recipes"
             type="text" 
             placeholder={
               isLocalOnlyMode

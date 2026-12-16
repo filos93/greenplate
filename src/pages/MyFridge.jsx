@@ -192,6 +192,9 @@ export function MyFridge() {
 
             {ingredients.length < MAX_ITEMS && (
               <input 
+                id="fridge-ingredient-input"
+                name="fridgeIngredient"
+                aria-label="Add fridge ingredient"
                 type="text" 
                 disabled={loading}
                 placeholder={ingredients.length === 0 ? "Type an ingredient & press Enter!" : "Add another..."} 
