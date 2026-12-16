@@ -46,7 +46,7 @@ The project demonstrates a complete software delivery lifecycle, from local deve
 ### 📄 PDF Cookbook Generation
 
 - Export individual recipes to PDF
-- Generate multi-recipe cookbooks containing up to 30 favorite recipes
+- Generate multi-recipe cookbooks containing up to 30 favorite recipes with automatic quota-limit protection
 
 ### 🛡 API Protection & Rate Limiting
 
@@ -56,9 +56,9 @@ The project demonstrates a complete software delivery lifecycle, from local deve
 
 ---
 
-# 🏗 Architecture
+## 🏗 Architecture
 
-## High-Level System Design
+### High-Level System Design
 
 ```text
 [ Browser ]
@@ -77,9 +77,7 @@ The project demonstrates a complete software delivery lifecycle, from local deve
       └── /api/health ────────── Deep Readiness Probe (Env + Redis Ping)
 ```
 
----
-
-## 🚀 CI/CD Pipeline
+### CI/CD Pipeline
 
 ```text
 Developer
@@ -108,13 +106,13 @@ Production Environment
 
 ---
 
-# 🌍 Environment Strategy
+## 🌍 Environment Strategy
 
 | Environment | Purpose | Access |
 | :--- | :--- | :--- |
 | Development | Local development and debugging | `localhost` |
 | Staging | Pull request validation and QA | Vercel Preview Deployments |
-| Production | Public-facing deployment | https://flg-greenplate.vercel.app |
+| Production | Public-facing deployment | [https://flg-greenplate.vercel.app](https://flg-greenplate.vercel.app) |
 
 ### Configuration Matrix
 
@@ -127,7 +125,7 @@ Production Environment
 
 ---
 
-# ⚙️ Technology Stack
+## ⚙️ Technology Stack
 
 | Layer | Technology |
 | :--- | :--- |
@@ -146,7 +144,7 @@ Production Environment
 
 ---
 
-# 🏛 Architecture Decisions
+## 🏛 Architecture Decisions
 
 | Decision | Justification |
 | :--- | :--- |
@@ -159,7 +157,7 @@ Production Environment
 
 ---
 
-# 🔒 Security Controls
+## 🔒 Security Controls
 
 - Spoonacular API credentials never exposed to the browser; all external requests route through `/api/spoonacular`
 - Fail-closed Redis rate limiting (`500` on missing secrets, `503` on Redis outage, `429` on quota exceeded)
@@ -170,18 +168,18 @@ Production Environment
 
 ---
 
-# 📊 Monitoring & Incident Response
+## 📊 Monitoring & Incident Response
 
-## Sentry Error Monitoring
+### Sentry Error Monitoring
 
-### Alert Triggers
+#### Alert Triggers
 
 - React runtime exceptions
 - Unhandled API request failures
 - Client-side crashes
 - Serverless execution errors
 
-### Interpreting Sentry Alerts
+#### Interpreting Sentry Alerts
 
 When Sentry triggers an email or dashboard notification, evaluate the following fields to determine severity and root cause:
 
@@ -191,7 +189,7 @@ When Sentry triggers an email or dashboard notification, evaluate the following 
 - **Events vs. Users Affected:** Distinguishes an isolated single-user glitch from a systemic production regression impacting all sessions.
 - **Breadcrumbs:** Displays the chronological trail of user clicks, route changes, and `/api/spoonacular` network requests immediately preceding the exception.
 
-### Resolution Workflow
+#### Resolution Workflow
 
 1. Review issue details in Sentry
 2. Analyze stack trace, breadcrumbs, and environment metadata
@@ -203,20 +201,20 @@ When Sentry triggers an email or dashboard notification, evaluate the following 
 
 ---
 
-## UptimeRobot Availability Monitoring
+### UptimeRobot Availability Monitoring
 
-### Monitored Endpoints
+#### Monitored Endpoints
 
 - **Frontend Availability:** `https://flg-greenplate.vercel.app` (HTTP status check)
 - **Backend Readiness Probe:** `https://flg-greenplate.vercel.app/api/health` (Keyword monitor verifying `"status":"ok"` alongside live Upstash Redis `PING` latency)
 
-### Monitoring Frequency
+#### Monitoring Frequency
 
 ```text
 Every 5 minutes
 ```
 
-### Interpreting UptimeRobot Alerts
+#### Interpreting UptimeRobot Alerts
 
 UptimeRobot sends a DOWN alert if consecutive HTTP checks fail, time out, or lack the `"status":"ok"` keyword, followed by an UP alert once service recovers:
 
@@ -226,7 +224,7 @@ UptimeRobot sends a DOWN alert if consecutive HTTP checks fail, time out, or lac
 - **HTTP 503 Service Unavailable (DOWN):** Upstash Redis unreachable or failed readiness ping.
 - **Connection Timeout / DNS Failure (DOWN):** Vercel edge network disruption or domain routing issue.
 
-### Resolution Workflow
+#### Resolution Workflow
 
 1. Check Vercel and Upstash platform status
 2. Review recent GitHub Actions workflows
@@ -237,43 +235,39 @@ UptimeRobot sends a DOWN alert if consecutive HTTP checks fail, time out, or lac
 
 ---
 
-# 💻 Getting Started
+## 💻 Getting Started
 
-## Prerequisites
+### Prerequisites
 
 - Node.js 20+
 - npm
 - Docker Desktop *(optional, for containerized builds)*
 
----
-
-## Installation
+### Installation
 
 ```bash
-git clone [https://github.com/filos93/greenplate.git](https://github.com/filos93/greenplate.git)
+git clone https://github.com/filos93/greenplate.git
 cd greenplate
 npm install
 ```
 
 *(The Vercel CLI is included in `devDependencies`, so no global installation is required.)*
 
----
-
-## Environment Variables
+### Environment Variables
 
 Create a `.env.local` file in the project root:
 
 ```env
 SPOONACULAR_API_KEY=your_spoonacular_api_key
-UPSTASH_REDIS_REST_URL=[https://your-db.upstash.io](https://your-db.upstash.io)
+UPSTASH_REDIS_REST_URL=https://your-db.upstash.io
 UPSTASH_REDIS_REST_TOKEN=your_upstash_token
 ```
 
 ---
 
-# ▶️ Running Locally
+## ▶️ Running Locally
 
-## Full-Stack Development (Frontend + Serverless API)
+### Full-Stack Development (Frontend + Serverless API)
 
 Runs Vite together with `/api/spoonacular` and `/api/health` *(if prompted on first run, link your Vercel project)*:
 
@@ -283,9 +277,7 @@ npm run vercel:dev
 
 Application URL: `http://localhost:3000`
 
----
-
-## Docker Deployment
+### Docker Deployment
 
 Runs the hardened non-root Nginx static bundle on port `8080` and transparently reverse-proxies `/api/*` requests to the hosted Vercel serverless backend (no `.env.local` required):
 
@@ -302,9 +294,7 @@ docker compose down
 
 Application URL: `http://localhost:8080`
 
----
-
-## Frontend / Offline-Only Development
+### Frontend / Offline-Only Development
 
 Runs the Vite SPA alone without serverless API routes *(automatically exercises the `localStorage` offline fallback)*:
 
@@ -316,7 +306,7 @@ Application URL: `http://localhost:5173`
 
 ---
 
-# 📜 Available Scripts
+## 📜 Available Scripts
 
 ```bash
 npm run dev            # Start Vite frontend dev server (port 5173)
@@ -329,7 +319,7 @@ npm run test:coverage  # Run Vitest with V8 code coverage report
 
 ---
 
-# 📁 Project Structure
+## 📁 Project Structure
 
 ```text
 greenplate/
@@ -357,31 +347,21 @@ greenplate/
 
 ---
 
-# 🌐 Live Demo
+## 🌐 Live Demo
 
-### Application
-
-https://flg-greenplate.vercel.app
-
-### Health Endpoint
-
-https://flg-greenplate.vercel.app/api/health
-
-### CI/CD Pipeline
-
-https://github.com/filos93/greenplate/actions
+- **Application:** [https://flg-greenplate.vercel.app](https://flg-greenplate.vercel.app)
+- **Health Endpoint:** [https://flg-greenplate.vercel.app/api/health](https://flg-greenplate.vercel.app/api/health)
+- **CI/CD Pipeline:** [https://github.com/filos93/greenplate/actions](https://github.com/filos93/greenplate/actions)
 
 ---
 
-# 📄 License
+## 📄 License
 
-This project is licensed under the MIT License.
-
-See the `LICENSE` file for details.
+This project is licensed under the MIT License. See the `LICENSE` file for details.
 
 ---
 
-# 👨‍💻 Author
+## 👨‍💻 Author
 
 Developed with ❤️ by
 
@@ -389,7 +369,7 @@ Developed with ❤️ by
 
 ---
 
-# 🙏 Acknowledgements
+## 🙏 Acknowledgements
 
 - Spoonacular API
 - Upstash Redis
